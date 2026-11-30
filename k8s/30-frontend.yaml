@@ -38,6 +38,9 @@ spec:
       containers:
         - name: frontend
           image: YOUR_AWS_ACCOUNT_ID.dkr.ecr.YOUR_REGION.amazonaws.com/shoplite/frontend:YOUR_COMMIT_SHA
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
           ports:
             - containerPort: 80
           envFrom:
@@ -45,7 +48,7 @@ spec:
                 name: shoplite-config
           env:
             - name: SERVER_NAME
-              value: "_"
+              value: "~^.*$"
           resources:
             requests:
               memory: "64Mi"

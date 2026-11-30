@@ -27,14 +27,12 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-frontend-to-backends
+  name: allow-frontend-to-catalog
   namespace: shoplite
 spec:
   podSelector:
-    matchExpressions:
-      - key: app
-        operator: In
-        values: ["catalog", "inventory", "orders"]
+    matchLabels:
+      app: catalog
   policyTypes:
     - Ingress
   ingress:
@@ -45,22 +43,56 @@ spec:
       ports:
         - protocol: TCP
           port: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-frontend-to-inventory
+  namespace: shoplite
+spec:
+  podSelector:
+    matchLabels:
+      app: inventory
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: frontend
+      ports:
         - protocol: TCP
           port: 8081
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-frontend-to-orders
+  namespace: shoplite
+spec:
+  podSelector:
+    matchLabels:
+      app: orders
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: frontend
+      ports:
         - protocol: TCP
           port: 8082
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-orders-to-catalog-inventory
+  name: allow-orders-to-catalog
   namespace: shoplite
 spec:
   podSelector:
-    matchExpressions:
-      - key: app
-        operator: In
-        values: ["catalog", "inventory"]
+    matchLabels:
+      app: catalog
   policyTypes:
     - Ingress
   ingress:
@@ -71,6 +103,24 @@ spec:
       ports:
         - protocol: TCP
           port: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-orders-to-inventory
+  namespace: shoplite
+spec:
+  podSelector:
+    matchLabels:
+      app: inventory
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: orders
+      ports:
         - protocol: TCP
           port: 8081
 ---

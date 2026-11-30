@@ -1,5 +1,8 @@
 # secrets
 .env
+docs/secrets.yaml
+docs/secrets.local.yaml
+*.pem
 
 # node
 node_modules/

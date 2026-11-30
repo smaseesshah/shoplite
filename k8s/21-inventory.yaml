@@ -33,17 +33,77 @@ spec:
         runAsUser: 1000
       initContainers:
         - name: wait-for-postgres
-          image: busybox:1.37
-          command: ['sh', '-c', 'until nc -z postgres 5432; do echo "waiting for db"; sleep 2; done;']
+          image: postgres:17-alpine
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME"; do
+                echo "waiting for db"
+                sleep 2
+              done
+              PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" \
+                -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -f /migrations/init.sql
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "128Mi"
+              cpu: "200m"
+          env:
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: shoplite-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: shoplite-config
+                  key: DB_PORT
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: shoplite-config
+                  key: DB_NAME
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: shoplite-db
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: shoplite-db
+                  key: DB_PASSWORD
+          volumeMounts:
+            - name: postgres-init
+              mountPath: /migrations/init.sql
+              subPath: init.sql
+              readOnly: true
       containers:
         - name: inventory
           image: YOUR_AWS_ACCOUNT_ID.dkr.ecr.YOUR_REGION.amazonaws.com/shoplite/inventory:YOUR_COMMIT_SHA
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
           ports:
             - containerPort: 8081
           envFrom:
             - configMapRef:
                 name: shoplite-config
           env:
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: shoplite-db
+                  key: DB_USER
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -68,3 +128,7 @@ spec:
               port: 8081
             initialDelaySeconds: 15
             periodSeconds: 20
+      volumes:
+        - name: postgres-init
+          configMap:
+            name: postgres-init

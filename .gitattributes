@@ -1,0 +1,1 @@
+scripts/deploy-k8s*.sh text eol=lf
