@@ -44,7 +44,8 @@ docker run -d --name postgres \
   -v pgdata:/var/lib/postgresql/data \
   -v "$(pwd)/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro" \
   --env-file .env \
-  postgres:17-alpine --health-cmd pg_isready
+  --health-cmd "pg_isready -U shop" \
+  postgres:17-alpine
 
 wait_for_health postgres
 
@@ -71,7 +72,7 @@ docker run -d --name frontend \
   --network frontend-net \
   -p 80:80 \
   --restart unless-stopped \
-  -e SERVER_NAME="${SERVER_NAME:-shoplite.test}" \
+  --env-file .env \
   "shop-frontend:$TAG"
 
 wait_for_health frontend
