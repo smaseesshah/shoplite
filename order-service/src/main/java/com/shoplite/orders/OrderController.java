@@ -7,6 +7,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 @RestController
 public class OrderController {
@@ -44,8 +46,15 @@ public class OrderController {
     }
 
     @GetMapping("/health")
-    public Map<String, String> health() {
-        return Map.of("status", "ok");
+    public ResponseEntity<Map<String, String>> health() {
+        try {
+            db.queryForObject("SELECT 1", Integer.class);
+            return ResponseEntity.ok(Map.of("status", "ok"));
+        } catch (DataAccessException e) {
+            log.warn("health check database error", e);
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("status", "unavailable"));
+        }
     }
 
     @GetMapping("/orders")
@@ -65,14 +74,30 @@ public class OrderController {
             product = catalog.get().uri("/products/{id}", req.productId()).retrieve().body(Map.class);
         } catch (HttpClientErrorException.NotFound e) {
             return error(HttpStatus.BAD_REQUEST, "unknown product " + req.productId());
+        } catch (RestClientException e) {
+            log.error("catalog request failed for product {}", req.productId(), e);
+            return error(HttpStatus.BAD_GATEWAY, "catalog service unavailable");
         }
-        BigDecimal price = new BigDecimal(String.valueOf(product.get("price")));
+        if (product == null || product.get("price") == null) {
+            log.error("catalog returned an invalid product response for product {}", req.productId());
+            return error(HttpStatus.BAD_GATEWAY, "invalid response from catalog service");
+        }
+        BigDecimal price;
+        try {
+            price = new BigDecimal(String.valueOf(product.get("price")));
+        } catch (NumberFormatException e) {
+            log.error("catalog returned an invalid price for product {}", req.productId(), e);
+            return error(HttpStatus.BAD_GATEWAY, "invalid response from catalog service");
+        }
 
         // 2. Ask inventory to reserve the stock. Not enough -> pass inventory's 409 on.
         try {
             inventory.post().uri("/stock/reserve").body(req).retrieve().toBodilessEntity();
         } catch (HttpClientErrorException e) {
             return ResponseEntity.status(e.getStatusCode()).body(e.getResponseBodyAs(Map.class));
+        } catch (RestClientException e) {
+            log.error("inventory request failed for product {}", req.productId(), e);
+            return error(HttpStatus.BAD_GATEWAY, "inventory service unavailable");
         }
 
         // 3. Save the order and return the saved row.

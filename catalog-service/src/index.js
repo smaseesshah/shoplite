@@ -11,7 +11,8 @@ app.use((req, res, next) => {
   next();
 });
 
-app.get('/health', (req, res) => {
+app.get('/health', async (req, res) => {
+  await db.query('SELECT 1');
   res.json({ status: 'ok' });
 });
 
@@ -45,6 +46,12 @@ app.post('/products', async (req, res) => {
 // Express 5 forwards errors from async handlers here.
 app.use((err, req, res, next) => {
   console.error(err);
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'invalid JSON body' });
+  }
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'request body too large' });
+  }
   res.status(500).json({ error: 'internal error' });
 });
 
